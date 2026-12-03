@@ -1,0 +1,54 @@
+name: net-test
+
+# One-off connectivity test: can a GitHub Actions runner reach Bale and the exchange APIs?
+# It sends NO real token. The result is saved to results/net-test.txt.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/net-test.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe endpoints
+        run: |
+          mkdir -p results
+          {
+            echo "time: $(date -u)"
+            echo "== runner country/org =="
+            curl -sS -m 15 https://ipinfo.io/country || echo "ipinfo country failed"
+            curl -sS -m 15 https://ipinfo.io/org || echo "ipinfo org failed"
+            probe() {
+              printf '%s -> ' "$1"
+              curl -sS -m 20 -o /tmp/body -w 'HTTP %{http_code}' "$1" 2>&1
+              echo
+              head -c 300 /tmp/body
+              echo
+            }
+            echo "== Bale (fake token, checks reachability only) =="
+            probe "https://tapi.bale.ai/bot123456:TEST/getMe"
+            echo "== KuCoin candles =="
+            probe "https://api.kucoin.com/api/v1/market/candles?type=4hour&symbol=BTC-USDT"
+            echo "== OKX =="
+            probe "https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=4H&limit=3"
+            echo "== Bybit =="
+            probe "https://api.bybit.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=240&limit=3"
+            echo "== Binance (vision) =="
+            probe "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=3"
+          } > results/net-test.txt 2>&1 || true
+          cat results/net-test.txt
+
+      - name: Save result to the repo
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add results/net-test.txt
+          git commit -m "net-test result" || echo "nothing to commit"
+          git push

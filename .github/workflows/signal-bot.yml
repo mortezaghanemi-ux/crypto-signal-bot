@@ -1,0 +1,89 @@
+name: signal-bot
+
+# Runs the 4h paper-trading signal bot on GitHub every 4 hours (5 minutes after a candle closes)
+# and sends alerts to Bale. State and paper trades are stored on the "bot-state" branch.
+#
+# One-time setup: Settings > Secrets and variables > Actions > New repository secret:
+#   TELEGRAM_TOKEN    = the Bale bot token
+#   TELEGRAM_CHAT_ID  = the chat id
+# (The names say "TELEGRAM" for historical reasons; BOT_SERVICE=bale below sends to Bale.)
+#
+# A push that changes this file runs in DRY mode (no messages, nothing saved).
+# Run manually: Actions > signal-bot > Run workflow (tick "dry" to test without messages).
+
+on:
+  schedule:
+    - cron: "5 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Dry run (no messages, nothing saved)"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - ".github/workflows/signal-bot.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: signal-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DRY: ${{ github.event_name == 'push' || inputs.dry == true }}
+      BOT_SERVICE: bale
+      BOT_STATE_DIR: ${{ github.workspace }}/state
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Get the saved state
+        uses: actions/checkout@v4
+        with:
+          ref: bot-state
+          path: state
+
+      - name: Check secrets
+        if: env.DRY != 'true'
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::Add the secrets TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (see the top of this file)"
+            exit 1
+          fi
+
+      - name: Check the market
+        run: |
+          if [ "$DRY" = "true" ]; then
+            python3 alerts.py --dry
+          else
+            python3 alerts.py
+          fi
+
+      - name: Daily "bot is alive" message (00:05 UTC run)
+        if: env.DRY != 'true' && github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%H)" = "00" ]; then
+            python3 alerts.py heartbeat
+          fi
+
+      - name: Save state
+        if: always() && env.DRY != 'true'
+        working-directory: state
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no state change"
+          else
+            git commit -m "state $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push origin bot-state
+          fi

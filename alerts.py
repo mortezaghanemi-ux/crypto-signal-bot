@@ -17,6 +17,9 @@ Commands:
     python alerts.py chatid     find your Telegram chat id
     python alerts.py status     show open paper positions
     python alerts.py report     show paper-trading results
+    python alerts.py heartbeat  send the "bot is alive" message
+
+Environment (optional): BOT_STATE_DIR = folder for state.json and paper_trades.csv.
 
 Secrets live in a file named .env next to this script (never commit it):
     BOT_SERVICE=telegram            (or: bale - works without a VPN inside Iran)
@@ -49,8 +52,11 @@ CANDLE_MS = 4 * 3600 * 1000
 MIN_CANDLES = 120
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE_FILE = os.path.join(HERE, "state.json")
-TRADES_FILE = os.path.join(HERE, "paper_trades.csv")
+# BOT_STATE_DIR lets the GitHub Actions version keep state outside the code checkout.
+STATE_DIR = os.environ.get("BOT_STATE_DIR") or HERE
+STATE_FILE = os.path.join(STATE_DIR, "state.json")
+TRADES_FILE = os.path.join(STATE_DIR, "paper_trades.csv")
+LAST_RUN = {"undelivered": 0, "skipped": 0}  # filled by run_once(), read by the CLI
 ENV_FILE = os.path.join(HERE, ".env")
 
 
@@ -269,6 +275,7 @@ def load_state():
 
 
 def save_state(state):
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     tmp = STATE_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1)
@@ -276,6 +283,7 @@ def save_state(state):
 
 
 def log_trade(trade):
+    os.makedirs(os.path.dirname(TRADES_FILE), exist_ok=True)
     new = not os.path.exists(TRADES_FILE)
     with open(TRADES_FILE, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -296,11 +304,14 @@ def run_once(dry=False):
         dry = True
 
     state = load_state()
+    LAST_RUN["undelivered"] = 0
+    LAST_RUN["skipped"] = 0
     for coin in COINS:
         try:
             closed = fetch_closed(coin)
         except Exception as e:  # noqa: BLE001
             print(f"{coin}: skipped ({e})")
+            LAST_RUN["skipped"] += 1
             continue
         new_st, events = process_coin(coin, closed, state.get(coin, {"last": None, "pos": None}))
         ok = True
@@ -318,6 +329,7 @@ def run_once(dry=False):
                     log_trade(ev["trade"])
         else:
             print(f"{coin}: alert not delivered, will retry next run")
+            LAST_RUN["undelivered"] += 1
     if not dry:
         save_state(state)
     status_line(state)
@@ -360,6 +372,14 @@ def cmd_test():
     cfg = load_env()
     ok = send(cfg, "✅ ربات سیگنال متصل شد. (پیام آزمایشی)")
     print("Sent!" if ok else "Failed. Check .env and your VPN / internet.")
+
+
+def cmd_heartbeat():
+    cfg = load_env()
+    state = load_state()
+    open_pos = [c for c in COINS if state.get(c, {}).get("pos")]
+    ok = send(cfg, f"✅ ربات فعال است. پوزیشن‌های باز آزمایشی: {', '.join(open_pos) or 'ندارد'}")
+    print("Heartbeat sent." if ok else "Heartbeat failed.")
 
 
 def cmd_chatid():
@@ -421,5 +441,15 @@ if __name__ == "__main__":
         cmd_status()
     elif arg == "report":
         cmd_report()
+    elif arg == "heartbeat":
+        cmd_heartbeat()
     else:
         run_once(dry=(arg == "--dry"))
+        # Non-zero exit makes a scheduled GitHub run show as failed (and GitHub emails it).
+        if arg != "--dry":
+            if LAST_RUN["undelivered"]:
+                print(f"FAILED: {LAST_RUN['undelivered']} alert(s) could not be delivered")
+                sys.exit(1)
+            if LAST_RUN["skipped"] >= len(COINS) // 2:
+                print(f"FAILED: {LAST_RUN['skipped']} coins could not be fetched")
+                sys.exit(1)

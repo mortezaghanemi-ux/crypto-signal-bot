@@ -1,0 +1,21 @@
+time: Thu Dec  3 03:13:05 UTC 2026
+== runner country/org ==
+US
+AS8075 Microsoft Corporation
+== Bale (fake token, checks reachability only) ==
+https://tapi.bale.ai/bot123456:TEST/getMe -> HTTP 401
+{"ok":false,"error_code":401,"description":"Unauthorized"}
+== KuCoin candles ==
+https://api.kucoin.com/api/v1/market/candles?type=4hour&symbol=BTC-USDT -> HTTP 200
+{"code":"200000","data":[["1796256000","58944.5","59418.8","59636.9","58940.2","176.31461834","10459729.679884219"],["1796241600","59800.1","58936.6","59844.1","58798.6","204.41527375","12114283.542619226"],["1796227200","59706.9","59800.1","60191.1","59347","202.98280395997767136145","12110944.8188
+== OKX ==
+https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=4H&limit=3 -> HTTP 200
+{"code":"0","data":[["1796256000000","58939.5","59642.1","58939.5","59418.3","659.07778566","39101048.758826345","39101048.758826345","0"],["1796241600000","59801.2","59856.4","58790.2","58934.2","871.92060513","51623992.995913789","51623992.995913789","1"],["1796227200000","59701.6","60203.1","5934
+== Bybit ==
+https://api.bybit.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=240&limit=3 -> HTTP 403
+{
+    error:The Amazon CloudFront distribution is configured to block access from your country
+}
+== Binance (vision) ==
+https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=3 -> HTTP 200
+[[1796227200000,"59707.25000000","60199.28000000","59343.49000000","59804.01000000","2552.17212000",1796241599999,"152265552.30910370",740058,"1469.01113000","87660696.89070650","0"],[1796241600000,"59804.00000000","59854.59000000","58800.00000000","58934.83000000","3089.79821000",1796255999999,"183

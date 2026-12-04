@@ -13,9 +13,7 @@ name: signal-bot
 
 on:
   schedule:
-    # TEMPORARY test cadence (every 10 min) to confirm GitHub fires schedules at all.
-    # Will be set back to "7 */4 * * *" right after the first scheduled run appears.
-    - cron: "*/10 * * * *"
+    - cron: "7 */4 * * *"
   workflow_dispatch:
     inputs:
       dry:

@@ -8,6 +8,10 @@ name: signal-bot
 #   TELEGRAM_CHAT_ID  = the chat id
 # (The names say "TELEGRAM" for historical reasons; BOT_SERVICE=bale below sends to Bale.)
 #
+# GitHub's own cron did not fire for this repo, so an external scheduler also starts this
+# workflow every 4 hours through the "workflow_dispatch" API. Running both is safe: a second
+# run finds no new candle and sends nothing (state is kept on the bot-state branch).
+#
 # A push that changes this file runs in DRY mode (no messages, nothing saved).
 # Run manually: Actions > signal-bot > Run workflow (tick "dry" to test without messages).
 
@@ -67,8 +71,8 @@ jobs:
             python3 alerts.py
           fi
 
-      - name: Daily "bot is alive" message (00:05 UTC run)
-        if: env.DRY != 'true' && github.event_name == 'schedule'
+      - name: Daily "bot is alive" message (first run after 00:00 UTC)
+        if: env.DRY != 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           if [ "$(date -u +%H)" = "00" ]; then
             python3 alerts.py heartbeat
